@@ -1,5 +1,6 @@
 .venv_clean/
 venv/
+venv_new/
 venv_crop_app/
 __pycache__/
 *.py[cod]
