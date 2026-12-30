@@ -238,7 +238,7 @@ http://127.0.0.1:5000
 
 **Swathi VS**
 
-BCA Graduate | Python Full Stack Developer
+BCA Graduate 
 
 GitHub: [swathivs313-source](https://github.com/swathivs313-source)
 
