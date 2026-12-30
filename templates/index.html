@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoYield AI Crop Recommender</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet"> 
+<style>
+        body {
+            font-family: 'Slopes';
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow-y: auto;
+            overflow-x: hidden;
+            background-color: transparent; 
+        }
+
+        #image-background {
+            position: fixed;
+            right: 0;
+            bottom: 0;
+            min-width: 100%;
+            min-height: 100%;
+            width: auto;
+            height: auto;
+            z-index: -100;
+            background-image: url('{{ url_for('static', filename='bg3.jpg') }}'); 
+            background-size:cover; 
+            background-position:center; 
+            /* Enhanced filter: slightly more brightness/less contrast to make black text pop on the green */
+            filter: brightness(0.75) contrast(0.95); /* Adjusted brightness for darker green */
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(252, 252, 252, 1); border-radius: 10px; } 
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(4, 120, 87, 0.9); border-radius: 4px; } /* Dark Emerald-700 */
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(6, 95, 70, 0.95); } /* Darker Emerald-800 */
+
+        
+        /* Input fields and selects */
+        .glass-input {
+            background-color: rgb(255, 255, 255) !important; 
+            border: 1px solid rgba(0, 0, 0, 0.4); 
+            color: #1a202c; /* Black text for inputs */
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+        .glass-input::placeholder {
+            color: rgba(0, 0, 0, 0.6); 
+        }
+        .glass-input:focus {
+            background-color: rgb(255, 241, 241) !important; 
+            border-color: #000000ff; /* Dark Emerald-800 for focus */
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(6, 95, 70, 0.5);
+        }
+
+        /* --- CONTENT WRAPPER MODIFICATION --- */
+        #content-wrapper {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            /* Changed from items-center to items-start to use more vertical space */
+            align-items: flex-start; 
+            padding: 2rem 0;
+            background-color: transparent;
+        }
+
+        /* Active Tab Styling - Stronger Glass Effect */
+        .nav-button {
+             background-color: rgb(255, 255, 255); 
+             transition: all 0.2s ease;
+             border-radius: 8px 8px 0 0;
+             color: rgb(0, 0, 0); 
+        }
+        .nav-button:hover {
+             background-color: rgb(255, 253, 253); 
+             color: rgb(175, 188, 193);
+        }
+        .nav-button.active {
+            border-bottom: 3px solid #065f46; /* Darker Emerald-800 */
+            color: black; 
+            background-color: rgba(255, 255, 255, 0.2); 
+            box-shadow: 0 -2px 10px rgba(6, 95, 70, 0.5); 
+        }
+        
+        /* Custom Styles for the Crop Cycle Tracker */
+        .month-segment {
+            transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 70px; 
+            background-color: rgba(255, 255, 255, 0.1); 
+            backdrop-filter: blur(5px); 
+            border: 1px solid rgba(255, 255, 255, 0.2); 
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            color: rgb(0, 0, 0); 
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: default;
+            padding: 4px 2px;
+            text-align: center;
+        }
+
+        .month-segment.active-cycle {
+            background-color: rgba(6, 95, 70, 0.8); /* Darker green, better contrast with white text */
+            border-color: rgba(4, 120, 87, 0.9); 
+            color: white; 
+        }
+        
+        .month-segment.current-month {
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.7), 0 0 20px rgba(239, 68, 68, 0.4) inset; 
+            background-color: rgba(127, 29, 29, 0.8); 
+            transform: scale(1.05);
+            border: 2px solid rgba(248, 113, 113, 0.8);
+            color: white; 
+        }
+
+        .month-segment .stage-icon {
+            font-size: 24px; 
+            line-height: 1;
+        }
+
+        /* Loading Overlay */
+        #loading {
+            background-color: rgba(255, 255, 255, 0.7); 
+            backdrop-filter: blur(15px); 
+        }
+    </style>
+</head>
+<body>
+
+    <div id="image-background"></div> 
+
+    <div id="content-wrapper" class="p-4 sm:p-8">
+        <div class="w-full max-w-7xl rounded-xl shadow-2xl p-6 md:p-10 glass-container text-black custom-scrollbar">
+            <h1 class="text-4xl md:text-7xl font-MonoLisa text-center mb-2 text-emerald-950">
+                GEOYEILD
+            </h1>
+            <p class="text-center text-gray-800 mb-8">
+                Get optimal crop recommendations with future year prediction(LSTM).
+            </p>
+
+            <div id="loading" class="hidden fixed inset-0 bg-gray-900/70 backdrop-blur-sm flex items-center justify-center z-50">
+                <div class="flex flex-col items-center">
+                    <svg class="animate-spin -ml-1 mr-3 h-10 w-10 text-emerald-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span class="mt-4 text-lg font-semibold text-white">Analyzing data...</span>
+                </div>
+            </div>
+
+            <section id="page-home" class="page-content flex flex-col items-center justify-center text-center p-12 min-h-[50vh] glass-section rounded-lg">
+                <button 
+                    id="start-button" 
+                    class="bg-emerald-800/80 hover:bg-emerald-900/90 text-white font-bold py-3 px-8 text-xl rounded-lg transition duration-300 shadow-xl shadow-emerald-900/50 transform hover:scale-105 border border-emerald-700/30"
+                    onclick="showPage('recommendation')"
+                >
+                    START PREDICTION
+                </button>
+            </section>
+            <nav id="nav-tabs" class="mb-6 border-b border-gray-400 hidden"> 
+                <button id="nav-btn-recommendation" class="nav-button active py-3 px-4 hover:text-black font-medium transition duration-150" onclick="showPage('recommendation')">
+                    1. Input & Recommendation
+                </button>
+                <button id="nav-btn-analysis" class="nav-button py-3 px-4 hover:text-black font-medium transition duration-150" onclick="showPage('analysis')">
+                    2. Detailed Analysis
+                </button>
+                <button id="nav-btn-dashboard" class="nav-button py-3 px-4 hover:text-black font-medium transition duration-150" onclick="showPage('dashboard')">
+                    3. Dashboard
+                </button>
+            </nav>
+
+
+            <section id="page-recommendation" class="page-content hidden">
+                <section class="mb-10 p-6 glass-section rounded-lg">
+                    <h2 class="text-2xl font-semibold mb-6 text-emerald-900">Enter Prediction Parameters</h2>
+                    <form id="crop-form" class="grid grid-cols-1 md:grid-cols-4 gap-6">
+
+                        <div>
+                            <label for="state" class="block text-sm font-medium text-black-700 mb-1">State</label>
+                            <select id="state" name="state" required onchange="populateDistricts()" class="w-full p-3 glass-input rounded-lg focus:ring-emerald-800 focus:border-emerald-800 transition duration-150">
+                                <option value="" disabled selected>Select State</option>
+                                {% for state in states %}
+                                <option value="{{ state }}">{{ state }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label for="district" class="block text-sm font-medium text-black-700 mb-1">District</label>
+                            <select id="district" name="district" required disabled class="w-full p-3 glass-input rounded-lg focus:ring-emerald-800 focus:border-emerald-800 transition duration-150">
+                                <option value="" disabled selected>Select District</option>
+                                </select>
+                        </div>
+
+                        <div>
+                            <label for="soil_type" class="block text-sm font-medium text-black-700 mb-1">Soil Type</label>
+                            <select id="soil_type" name="soil_type" required class="w-full p-3 glass-input rounded-lg focus:ring-emerald-800 focus:border-emerald-800 transition duration-150">
+                                <option value="" disabled selected>Select Soil Type</option>
+                                {% for soil in soil_types %}
+                                <option value="{{ soil }}">{{ soil }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="soil_ph" class="block text-sm font-medium text-black-700 mb-1">Soil pH</label>
+                            <input type="number" id="soil_ph" name="soil_ph" required step="0.1" min="5" max="9" placeholder="e.g., 6.5 (Range 5-9)" class="w-full p-3 glass-input rounded-lg focus:ring-emerald-800 focus:border-emerald-800 transition duration-150">
+                        </div>
+                        
+                        <div class="md:col-span-4">
+                            <label for="year" class="block text-sm font-medium text-black-700 mb-1">Prediction Year</label>
+                            <select id="year" name="year" required class="w-full p-3 glass-input rounded-lg focus:ring-emerald-800 focus:border-emerald-800 transition duration-150">
+                                <option value="" disabled selected>Select Year</option>
+                                <option value="2025">2025</option>
+                                <option value="2026">2026</option>
+                                <option value="2027">2027</option>
+                                <option value="2028">2028</option>
+                                <option value="2029">2029</option>
+                                <option value="2030">2030</option>
+                            </select>
+                        </div>
+                        
+                        <button type="submit" class="md:col-span-4 mt-4 w-full bg-emerald-800/80 hover:bg-emerald-900/90 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md shadow-emerald-900/50 border border-emerald-700/30">
+                            Get Crop Recommendation
+                        </button>
+                        
+                    </form>
+                    <p id="error-message" class="text-red-600 mt-4 hidden text-center font-medium"></p>
+                </section>
+
+                <section id="rec-summary" class="hidden p-6 glass-section rounded-lg">
+                    <h2 class="text-2xl font-semibold mb-6 text-emerald-800">Recommended Crop Summary</h2>
+                    <div class="glass-section p-6 rounded-xl mb-6 shadow-lg border border-emerald-800/50">
+                        <h3 class="text-xl font-bold text-emerald-800 mb-2">Recommended Crop:</h3>
+                        <p id="rec-crop" class="text-5xl font-extrabold text-white-900"></p>
+                        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="glass-section p-3 rounded-lg border border-gray-500/30">
+                                <p class="text-sm font-medium text-white-600">Overall Suitability Score (0-50)</p>
+                                <p id="overall-score" class="text-xl font-semibold text-white-800"></p>
+                            </div>
+                            <div class="glass-section p-3 rounded-lg border border-gray-500/30">
+                                <p class="text-sm font-medium text-white-600">Suitability Class</p>
+                                <p id="suit-class" class="text-xl font-semibold text-black-800"></p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </section>
+            
+
+            <section id="page-analysis" class="page-content hidden">
+                <h2 class="text-3xl font-bold mb-6 text-dark emerald-800">Detailed Financial & Schedule Analysis</h2>
+                
+                <div class="p-6 glass-section rounded-lg mb-6">
+                    <h3 class="text-xl font-bold mb-4 text-emerald-800">Recommended Crop Cycle Tracker</h3>
+                    <div id="tracker-container" class="grid grid-cols-6 sm:grid-cols-12 gap-2">
+                        </div>
+                    <p id="tracker-stage" class="mt-4 text-center text-lg font-medium text-gray-700">
+                        Submit your data in the previous tab to view the crop cycle schedule.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="glass-section p-6 rounded-lg shadow-md border border-green-700/50">
+                        <p class="text-sm font-medium text-black-700">Predicted Profit Margin (Rs)</p>
+                        <p id="pred-profit" class="text-3xl font-bold text-white-700"></p>
+                    </div>
+                            <div class="glass-section p-6 rounded-lg shadow-md border border-green-700/50">
+            <p class="text-sm font-medium text-black-700">Investment Required (Rs)</p>
+            <p id="pred-investment" class="text-3xl font-bold text-black-700"></p>
+        </div>
+
+        <div class="glass-section p-6 rounded-lg shadow-md border border-green-700/50">
+            <p class="text-sm font-medium text-black-700">Gross Revenue (Rs)</p>
+            <p id="pred-gross" class="text-3xl font-bold text-black-700"></p>
+        </div>
+
+        <div class="glass-section p-6 rounded-lg shadow-md border border-green-700/50">
+            <p class="text-sm font-medium text-black-700">Return on Investment (ROI %)</p>
+            <p id="pred-roi" class="text-3xl font-bold text-black-700"></p>
+        </div>
+
+                    <div class="glass-section p-6 rounded-lg shadow-md border border-green-700/50">
+                        <p class="text-sm font-medium text-black-700">Avg. Profitability Index</p>
+                        <p id="prof-index" class="text-3xl font-bold text-black-700"></p>
+                    </div>
+                    <div class="glass-section p-6 rounded-lg shadow-md border border-green-700/50">
+                        <p class="text-sm font-medium text-black-700">Predicted Yield Score (0-100)</p>
+                        <p id="pred-yield" class="text-3xl font-bold text-black-700"></p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 p-6 glass-section rounded-lg">
+                    <div class="glass-section p-4 rounded-lg shadow-md border border-gray-900/30">
+                        <p class="text-sm font-medium text-gray-700">Optimal Sowing Month</p>
+                        <p id="sowing-month" class="text-lg font-semibold text-gray-900"></p>
+                    </div>
+                    <div class="glass-section p-4 rounded-lg shadow-md border border-gray-900/30">
+                        <p class="text-sm font-medium text-gray-700">Optimal Harvest Month</p>
+                        <p id="harvest-month" class="text-lg font-semibold text-gray-900"></p>
+                    </div>
+                    <div class="glass-section p-4 rounded-lg shadow-md border border-gray-900/30">
+                        <p class="text-sm font-medium text-gray-700">Risk Assessment</p>
+                        <p id="risk-assessment" class="text-lg font-semibold text-gray-900"></p>
+                    </div>
+                    <div class="glass-section p-4 rounded-lg shadow-md border border-gray-900/30">
+                        <p class="text-sm font-medium text-gray-700">Avg. Market Price (Rs/qtl)</p>
+                        <p id="market-price" class="text-lg font-semibold text-gray-900"></p>
+                    </div>
+                </div>
+            </section>
+
+
+            <section id="page-dashboard" class="page-content hidden">
+                <h2 class="text-3xl font-bold mb-4 text-emerald-950 text-center">Your Crop Prediction Dashboard</h2>
+                <p class="text-center text-gray-700 mb-8 max-w-2xl mx-auto">
+                    A comprehensive overview of the recommended crop's performance, profitability, and suitability.
+                </p>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                    
+                    <div class="glass-section p-6 rounded-xl shadow-lg border border-emerald-800/50">
+                        <h3 class="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                            <i class="fas fa-chart-line text-2xl text-emerald-800 mr-3"></i>
+                            Financial Forecast
+                        </h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-sm font-medium text-black-600">Predicted Profit Margin (Rs)</p>
+                                <p id="dash-pred-profit" class="text-4xl font-extrabold text-green-800 mt-1"></p>
+                                <span class="text-xs text-gray-500">Net profit per unit area</span>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-black-600">Avg. Market Price (Rs/qtl)</p>
+                                <p id="dash-market-price" class="text-4xl font-extrabold text-blue-700 mt-1"></p>
+                                <span class="text-xs text-gray-500">Future market estimate</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="glass-section p-6 rounded-xl shadow-lg border border-emerald-800/50">
+                        <h3 class="text-xl font-bold text-black-900 mb-4 flex items-center">
+                            <i class="fas fa-leaf text-2xl text-emerald-800 mr-3"></i>
+                            Suitability & Output
+                        </h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-sm font-medium text-black-600">Overall Suitability Score</p>
+                                <p id="dash-overall-score" class="text-4xl font-extrabold text-amber-700 mt-1"></p>
+                                <span id="dash-suit-class" class="text-xs font-semibold text-gray-800"></span>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-black-600">Predicted Yield Score</p>
+                                <p id="dash-pred-yield" class="text-4xl font-extrabold text-red-700 mt-1"></p>
+                                <span class="text-xs text-gray-500">On a scale of 0-100</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+
+    <script type="module">
+        const form = document.getElementById('crop-form');
+        const recSummarySection = document.getElementById('rec-summary');
+        const errorMessage = document.getElementById('error-message');
+        const loadingOverlay = document.getElementById('loading');
+        const trackerContainer = document.getElementById('tracker-container');
+        const trackerStage = document.getElementById('tracker-stage');
+        const navTabs = document.getElementById('nav-tabs');
+        
+        // CRITICAL FIX: Use '|safe' to prevent double-escaping that breaks JSON.parse()
+        const districtsByState = JSON.parse('{{ districts_by_state | tojson | safe }}');
+
+        // Helper function to safely parse a value to a number, defaulting to 0
+        const safeParseNum = (value) => parseFloat(value) || 0;
+
+        // Helper function to show/hide sections
+        function showPage(pageId) {
+            document.querySelectorAll('.page-content').forEach(page => {
+                page.classList.add('hidden');
+            });
+            document.getElementById(`page-${pageId}`).classList.remove('hidden');
+
+            // Toggle navigation tabs based on the page
+            if (pageId === 'home') {
+                navTabs.classList.add('hidden');
+            } else {
+                navTabs.classList.remove('hidden');
+                document.querySelectorAll('.nav-button').forEach(button => {
+                    button.classList.remove('active');
+                });
+                // Ensure the correct button gets the 'active' class
+                document.getElementById(`nav-btn-${pageId}`).classList.add('active');
+            }
+        }
+        
+        // Expose showPage to the global window object for HTML onclick calls
+        window.showPage = showPage;
+        
+        // Function to dynamically populate the District dropdown
+        window.populateDistricts = function() {
+            const stateSelect = document.getElementById('state');
+            const districtSelect = document.getElementById('district');
+            const selectedState = stateSelect.value;
+            
+            // Accessing the correctly named variable: districtsByState
+            const districts = districtsByState[selectedState]; 
+
+            districtSelect.innerHTML = '<option value="" disabled selected>Select District</option>';
+            districtSelect.disabled = true;
+
+            // Check if districts is valid before iterating
+            if (selectedState && districts && Array.isArray(districts)) {
+                districts.forEach(district => {
+                    const option = document.createElement('option');
+                    option.value = district;
+                    option.textContent = district;
+                    districtSelect.appendChild(option);
+                });
+                districtSelect.disabled = false;
+            } else if (selectedState) {
+                 // Fallback for debugging, if the state is selected but data is missing/bad
+                 console.warn(`District data missing or invalid for state: ${selectedState}`);
+            }
+        };
+
+        // --- 1. CORE API CALL FUNCTION ---
+        async function fetchRecommendation(inputData) {
+            showLoading(true);
+            errorMessage.classList.add('hidden');
+            
+            let finalResult = {};
+
+            try {
+                // 1. Call the recommendation API (which now runs the simulated prediction)
+                const recResponse = await fetch('/api/recommend', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(inputData)
+                });
+                const recResult = await recResponse.json();
+                
+                if (recResult.status === 'error') {
+                    throw new Error(recResult.message);
+                }
+                
+                const recommendedCrop = recResult.recommended_crop;
+                
+                // 2. Call the profit prediction API (now including the overall_suitability_score)
+                const profitData = {
+                    recommended_crop: recommendedCrop,
+                    overall_suitability_score: recResult.overall_suitability_score, // Passing score for better profit/yield simulation
+                    avg_temp: inputData.avg_temp, 
+                    rainfall: inputData.rainfall,
+                    humidity: inputData.humidity,
+                    soil_ph: inputData.soil_ph,
+                };
+                
+                const profitResponse = await fetch('/api/predict_profit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(profitData)
+                });
+                const profitResult = await profitResponse.json();
+
+                if (profitResult.status === 'error') {
+                    throw new Error(profitResult.message);
+                }
+
+                // 3. Call the market info API
+                 const marketResponse = await fetch('/api/market_info', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ recommended_crop: recommendedCrop })
+                });
+                const marketResult = await marketResponse.json();
+                
+                if (marketResult.status === 'error') {
+                    throw new Error(marketResult.message);
+                }
+                
+                // Combine results
+                finalResult = {
+                    ...recResult,
+                    ...profitResult,
+                    ...marketResult
+                };
+                
+                updateUI(finalResult, inputData.year);
+                
+            } catch (error) {
+                console.error('Prediction Error:', error);
+                errorMessage.textContent = `Prediction Failed: ${error.message}. Please check input values and server logs.`;
+                errorMessage.classList.remove('hidden');
+                recSummarySection.classList.add('hidden');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // --- 2. UI UPDATE FUNCTION ---
+        function updateUI(data, predictionYear) {
+            // --- TAB 1: Recommendation Summary ---
+            document.getElementById('rec-crop').textContent = data.recommended_crop || 'N/A';
+            document.getElementById('overall-score').textContent = `${safeParseNum(data.overall_suitability_score).toFixed(1)}`;
+            document.getElementById('suit-class').textContent = data.suitability_class || 'Unknown';
+            recSummarySection.classList.remove('hidden');
+
+            // --- TAB 2: Detailed Analysis ---
+            const predictedProfit = safeParseNum(data.predicted_profit_margin);
+            const marketPrice = safeParseNum(data.avg_market_price_qtl);
+            const yieldScore = safeParseNum(data.predicted_yield_score);
+
+            document.getElementById('pred-profit').textContent = `₹ ${predictedProfit.toLocaleString('en-IN')}`;
+            // --- NEW FINANCIAL FIELDS (added from updated backend) ---
+            const predictedInvestment = safeParseNum(data.predicted_investment);
+            const predictedGross = safeParseNum(data.predicted_gross_revenue);
+            const predictedROI = safeParseNum(data.return_on_investment_percent);
+
+            document.getElementById('pred-investment').textContent = `₹ ${predictedInvestment.toLocaleString('en-IN')}`;
+            document.getElementById('pred-gross').textContent = `₹ ${predictedGross.toLocaleString('en-IN')}`;
+            document.getElementById('pred-roi').textContent = `${predictedROI.toFixed(1)} %`;
+
+            document.getElementById('prof-index').textContent = safeParseNum(data.profitability_index).toFixed(2);
+            document.getElementById('pred-yield').textContent = yieldScore;
+            document.getElementById('sowing-month').textContent = data.optimal_sowing_month || 'N/A';
+            document.getElementById('harvest-month').textContent = data.optimal_harvest_month || 'N/A';
+            document.getElementById('risk-assessment').textContent = data.risk_assessment || 'N/A';
+            document.getElementById('market-price').textContent = `₹ ${marketPrice.toLocaleString('en-IN')}`;
+            
+            // Update Crop Cycle Tracker
+            updateCropCycleTracker(data.optimal_sowing_month, data.optimal_harvest_month, predictionYear);
+
+            // --- TAB 3: Dashboard ---
+            document.getElementById('dash-overall-score').textContent = `${safeParseNum(data.overall_suitability_score).toFixed(1)}`;
+            document.getElementById('dash-suit-class').textContent = data.suitability_class || 'Unknown';
+            document.getElementById('dash-pred-profit').textContent = predictedProfit.toLocaleString('en-IN');
+            document.getElementById('dash-pred-yield').textContent = yieldScore;
+            document.getElementById('dash-market-price').textContent = marketPrice.toLocaleString('en-IN');
+        }
+        
+        // --- 3. CROP CYCLE TRACKER LOGIC ---
+        function updateCropCycleTracker(sowingMonthName, harvestMonthName, predictionYear) {
+            const months = [
+                { name: 'January', abbrev: 'Jan', icon: '❄️' }, { name: 'February', abbrev: 'Feb', icon: '☁️' }, 
+                { name: 'March', abbrev: 'Mar', icon: '🌱' }, { name: 'April', abbrev: 'Apr', icon: '☀️' }, 
+                { name: 'May', abbrev: 'May', icon: '🔥' }, { name: 'June', abbrev: 'Jun', icon: '🌧️' }, 
+                { name: 'July', abbrev: 'Jul', icon: '💧' }, { name: 'August', abbrev: 'Aug', icon: '🌾' }, 
+                { name: 'September', abbrev: 'Sep', icon: '🚜' }, { name: 'October', abbrev: 'Oct', icon: '🍂' }, 
+                { name: 'November', abbrev: 'Nov', icon: '🌰' }, { name: 'December', abbrev: 'Dec', icon: '🥶' }
+            ];
+
+            const getMonthIndex = (name) => months.findIndex(m => m.name.toLowerCase() === name.toLowerCase());
+
+            const sowingIndex = getMonthIndex(sowingMonthName);
+            const harvestIndex = getMonthIndex(harvestMonthName);
+
+            const currentMonthIndex = new Date().getMonth(); 
+
+            trackerContainer.innerHTML = ''; 
+
+            if (sowingIndex === -1 || harvestIndex === -1) {
+                trackerStage.textContent = `Error: Could not determine valid cycle months. Please ensure Sowing and Harvest months are valid full month names (e.g., 'June').`;
+                return;
+            }
+
+            let cycleMonths = [];
+            let current = sowingIndex;
+            
+            while (true) {
+                cycleMonths.push(current);
+                if (current === harvestIndex) break;
+                current = (current + 1) % 12;
+                if (cycleMonths.length > 12) { 
+                    break;
+                }
+            }
+
+            months.forEach((month, index) => {
+                const isCycleMonth = cycleMonths.includes(index);
+                const isCurrentMonth = index === currentMonthIndex && parseInt(predictionYear) === new Date().getFullYear();
+                
+                let icon = month.icon;
+                if (index === sowingIndex) icon = '👨‍🌾'; // Sowing icon
+                else if (index === harvestIndex) icon = '💰'; // Harvest icon
+
+                const segment = document.createElement('div');
+                segment.className = `month-segment ${isCycleMonth ? 'active-cycle' : ''} ${isCurrentMonth ? 'current-month' : ''}`;
+                segment.innerHTML = `
+                    <span class="stage-icon">${icon}</span>
+                    <span>${month.abbrev}</span> 
+                `;
+                trackerContainer.appendChild(segment);
+            });
+
+            trackerStage.textContent = `The recommended crop cycle runs from ${sowingMonthName} to ${harvestMonthName} in the predicted year of ${predictionYear}. The current month is marked in red.`;
+        }
+
+        // --- 4. UTILITY FUNCTIONS & EVENT LISTENERS ---
+        function showLoading(show) {
+            loadingOverlay.classList.toggle('hidden', !show);
+        }
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const state = document.getElementById('state').value;
+            const district = document.getElementById('district').value; 
+            const soil_type = document.getElementById('soil_type').value;
+            const soil_ph = parseFloat(document.getElementById('soil_ph').value);
+            const year = document.getElementById('year').value;
+            
+            // --- Simulate Future Weather Data ---
+            const currentYear = new Date().getFullYear();
+            const yearDifference = parseInt(year) - currentYear;
+
+            const baseTemp = 25.0; 
+            const temp_modifier = yearDifference * 0.2; 
+            const avg_temp = baseTemp + temp_modifier + (Math.random() * 2 - 1); 
+
+            const baseRainfall = 1000.0; 
+            const rainfall_modifier = (Math.random() * 100 - 50); 
+            const rainfall = baseRainfall + rainfall_modifier;
+
+            const baseHumidity = 70.0;
+            const humidity = baseHumidity + (Math.random() * 5 - 2.5); 
+
+            const inputData = {
+                state: state,
+                district: district, 
+                soil_type: soil_type,
+                avg_temp: parseFloat(avg_temp.toFixed(2)),
+                rainfall: parseFloat(rainfall.toFixed(2)),
+                humidity: parseFloat(humidity.toFixed(2)),
+                soil_ph: soil_ph,
+                year: year 
+            };
+            
+            fetchRecommendation(inputData);
+        });
+
+        // Initialize view: Show the Home page first
+        document.addEventListener('DOMContentLoaded', () => {
+            showPage('home');
+        });
+        
+    </script>
+</body>
+</html>

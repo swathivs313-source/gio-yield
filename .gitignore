@@ -1,0 +1,7 @@
+.venv_clean/
+venv/
+venv_crop_app/
+__pycache__/
+*.py[cod]
+.env
+.env.*
