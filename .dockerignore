@@ -1,0 +1,7 @@
+venv/
+venv_crop_app/
+venv_new/
+.git/
+__pycache__/
+*.pyc
+.env
