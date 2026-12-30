@@ -1,6 +1,4 @@
 venv/
-venv_new/
 .venv/
-__pycache__/
-.git/
-*.pyc
+data/
+notebooks/
